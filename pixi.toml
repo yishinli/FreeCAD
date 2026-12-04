@@ -197,6 +197,11 @@ cpptrace = "*"
 ## libwinpthread, which ships only the DLL, so the headers come from
 ## winpthreads-devel -- the same package smesh itself builds against.
 winpthreads-devel = "*"
+## The intel build of gmsh 4.15.2 (_intel_12) imports Visual Studio's
+## libomp140.x86_64.dll, which no package ships, so gmsh.exe and gmsh.dll do
+## not start (fixed in conda-forge/gmsh-feedstock#136). Take the llvm build,
+## as the 26.3 release candidates did.
+gmsh = { version = ">=4.13.1,<5", build = "*llvm*" }
 
 ## Linux Activation
 # Conda-forge's xcb-util-cursor 0.1.6 ships with its build environment's paths as the default
