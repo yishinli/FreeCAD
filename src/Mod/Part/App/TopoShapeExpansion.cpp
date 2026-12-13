@@ -24,6 +24,7 @@
 
 #include <cmath>
 #include <limits>
+#include <algorithm>
 #include <sstream>
 
 #ifndef _Standard_Version_HeaderFile
@@ -85,6 +86,7 @@
 #include <gp_Pln.hxx>
 
 #include <boost/algorithm/string/predicate.hpp>
+#include <boost/algorithm/string/join.hpp>
 
 #include <utility>
 
@@ -113,10 +115,50 @@
 #include <SignalException.h>
 #include <ShapeAnalysis_FreeBoundsProperties.hxx>
 #include <BRepFeat_MakeRevol.hxx>
+#include <Message_Alert.hxx>
+#include <Message_Report.hxx>
 
 #include "Tools.h"
 
 FC_LOG_LEVEL_INIT("TopoShape", true, true)  // NOLINT
+
+namespace
+{
+// OCC warnings of the last makeElementBoolean() on this thread, see getLastBooleanWarnings()
+thread_local std::vector<std::string> lastBooleanWarnings;  // NOLINT
+
+// The warnings OCC's boolean reported, one "<alert name> x<count>" per kind, in the order seen
+std::vector<std::string> booleanWarnings(const BRepAlgoAPI_BooleanOperation& mk)
+{
+    std::vector<std::string> res;
+    if (!mk.HasWarnings()) {
+        return res;
+    }
+    std::vector<std::pair<std::string, int>> counts;
+    const NCollection_List<Handle(Message_Alert)>& alerts = mk.GetReport()->GetAlerts(Message_Warning);
+    for (NCollection_List<Handle(Message_Alert)>::Iterator it(alerts); it.More(); it.Next()) {
+        std::string key = it.Value()->GetMessageKey();
+        auto found = std::find_if(counts.begin(), counts.end(), [&](const auto& c) {
+            return c.first == key;
+        });
+        if (found == counts.end()) {
+            counts.emplace_back(key, 1);
+        }
+        else {
+            ++found->second;
+        }
+    }
+    for (const auto& [key, n] : counts) {
+        res.push_back(key + " x" + std::to_string(n));
+    }
+    return res;
+}
+}  // namespace
+
+const std::vector<std::string>& Part::TopoShape::getLastBooleanWarnings()
+{
+    return lastBooleanWarnings;
+}
 
 #if OCC_VERSION_HEX >= 0x070600
 using Adaptor3d_HCurve = Adaptor3d_Curve;
@@ -6082,6 +6124,7 @@ TopoShape& TopoShape::makeElementBoolean(
     ElementMapPolicy elementMapPolicy
 )
 {
+    lastBooleanWarnings.clear();
     if (!maker) {
         FC_THROWM(Base::CADKernelError, "no maker");
     }
@@ -6256,17 +6299,22 @@ TopoShape& TopoShape::makeElementBoolean(
     }
 
     std::unique_ptr<BRepAlgoAPI_BooleanOperation> mk;
+    const char* opName = nullptr;
     if (strcmp(maker, Part::OpCodes::Fuse) == 0) {
         mk.reset(new FCBRepAlgoAPI_Fuse);
+        opName = "fuse";
     }
     else if (strcmp(maker, Part::OpCodes::Cut) == 0) {
         mk.reset(new FCBRepAlgoAPI_Cut);
+        opName = "cut";
     }
     else if (strcmp(maker, Part::OpCodes::Common) == 0) {
         mk.reset(new FCBRepAlgoAPI_Common);
+        opName = "common";
     }
     else if (strcmp(maker, Part::OpCodes::Section) == 0) {
         mk.reset(new FCBRepAlgoAPI_Section);
+        opName = "section";
         buildShell = false;
     }
     else {
@@ -6317,6 +6365,15 @@ TopoShape& TopoShape::makeElementBoolean(
 #endif
     if (Base::Sequencer().wasCanceled()) {
         FC_THROWM(Base::CADKernelError, "User aborted");
+    }
+    // OCC counts the operation as done even when its warnings mean the result is wrong, for
+    // example an empty common of two solids that do overlap. Say so instead of staying silent.
+    lastBooleanWarnings = booleanWarnings(*mk);
+    if (!lastBooleanWarnings.empty()) {
+        FC_WARN(
+            "Boolean " << opName << ": OCC reported warnings, the result may be wrong or empty: "
+                       << boost::algorithm::join(lastBooleanWarnings, ", ")
+        );
     }
     makeElementShape(*mk, inputs, op, elementMapPolicy);
 
