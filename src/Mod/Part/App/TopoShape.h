@@ -2191,6 +2191,14 @@ public:
         return TopoShape(0, Hasher).makeElementBoolean(maker, *this, op, tol, elementMapPolicy);
     }
 
+    /** OCC warnings of the last boolean (fuse, cut, common, section) made on this thread
+     *
+     * makeElementBoolean() clears the list on every call. OCC counts a boolean as done even when
+     * it reported warnings, and then the result can be wrong or empty, so the warnings are also
+     * written to the console. One entry per kind: "<OCC alert name> x<count>".
+     */
+    static const std::vector<std::string>& getLastBooleanWarnings();
+
     /** Make a mirrored shape
      *
      * @param source: the source shape

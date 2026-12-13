@@ -33,6 +33,7 @@
 #include <BRep_Builder.hxx>
 #include <TopoDS_Shape.hxx>
 #include <TopoDS_Iterator.hxx>
+#include <Message_Report.hxx>
 #include <Precision.hxx>
 #include <FuzzyHelper.h>
 #include <SignalException.h>
@@ -152,6 +153,8 @@ void FCBRepAlgoAPI_BooleanOperation::RecursiveCutFusedTools(
     const TopoDS_Shape& theTool
 )
 {
+    Handle(Message_Report) fuseAlerts;
+
     // get a list of shapes in the tool compound
     myTools.Clear();
     RecursiveAddTools(theTool);
@@ -172,6 +175,9 @@ void FCBRepAlgoAPI_BooleanOperation::RecursiveCutFusedTools(
             myShape = {};
             return;
         }
+        // the cut's Build() below clears the report: keep the fuse's warnings
+        fuseAlerts = new Message_Report;
+        fuseAlerts->Merge(GetReport());
 
         // use fused shape as new tool
         // if the original tools didn't all touch, the fused shape will be a compound
@@ -182,6 +188,9 @@ void FCBRepAlgoAPI_BooleanOperation::RecursiveCutFusedTools(
 
     // do the cut
     Build();
+    if (!fuseAlerts.IsNull()) {
+        GetReport()->Merge(fuseAlerts);
+    }
 }
 
 void FCBRepAlgoAPI_BooleanOperation::RecursiveCutCompound(const TopoDS_Shape& theArgument)
@@ -190,15 +199,25 @@ void FCBRepAlgoAPI_BooleanOperation::RecursiveCutCompound(const TopoDS_Shape& th
     TopoDS_Compound comp;
     builder.MakeCompound(comp);
 
+    // Each Build() clears the report: collect the warnings of every cut, and leave them all in
+    // the report at the end
+    Handle(Message_Report) alerts = new Message_Report;
+    auto keepAlerts = [&]() {
+        GetReport()->Clear();
+        GetReport()->Merge(alerts);
+    };
+
     // iterate through shapes in argument compound and cut each one with the tool
     TopoDS_Iterator it(theArgument);
     for (; it.More(); it.Next()) {
         myArguments.Clear();
         myArguments.Append(it.Value());
         Build();
+        alerts->Merge(GetReport());
 
         if (!IsDone()) {
             myShape = {};
+            keepAlerts();
             return;
         }
 
@@ -207,4 +226,5 @@ void FCBRepAlgoAPI_BooleanOperation::RecursiveCutCompound(const TopoDS_Shape& th
 
     // result is a compound of individual cuts
     myShape = comp;
+    keepAlerts();
 }

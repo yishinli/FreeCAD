@@ -724,6 +724,24 @@ PyObject* TopoShapePy::check(PyObject* args) const
     Py_Return;
 }
 
+// Pass OCC's warnings about the boolean just made on to Python as a RuntimeWarning. A script can
+// then catch them (warnings.catch_warnings(record=True)) or make them errors
+// (warnings.simplefilter("error", RuntimeWarning)): the result may be wrong or empty, for example
+// an empty common of two solids that do overlap. Returns false when the warning became an error.
+static bool warnBoolean()
+{
+    const auto& warnings = TopoShape::getLastBooleanWarnings();
+    if (warnings.empty()) {
+        return true;
+    }
+    std::string msg
+        = "Boolean operation: OCC reported warnings, the result may be wrong or empty: ";
+    for (size_t i = 0; i < warnings.size(); ++i) {
+        msg += (i ? ", " : "") + warnings[i];
+    }
+    return PyErr_WarnEx(PyExc_RuntimeWarning, msg.c_str(), 1) == 0;
+}
+
 static PyObject* makeShape(const char* op, const TopoShape& shape, PyObject* args, PyObject* keywds)
 {
     double tol = 0;
@@ -749,9 +767,11 @@ static PyObject* makeShape(const char* op, const TopoShape& shape, PyObject* arg
         std::vector<TopoShape> shapes;
         shapes.push_back(shape);
         getPyShapes(pcObj, shapes);
-        return Py::new_reference_to(
-            shape2pyshape(TopoShape().makeElementBoolean(op, shapes, 0, tol, elementMapPolicy))
-        );
+        TopoShape res = TopoShape().makeElementBoolean(op, shapes, 0, tol, elementMapPolicy);
+        if (!warnBoolean()) {
+            return nullptr;
+        }
+        return Py::new_reference_to(shape2pyshape(res));
     }
     PY_CATCH_OCC
 }
@@ -768,9 +788,11 @@ static PyObject* makeShape(const char* op, const TopoShape& shape, PyObject* arg
         std::vector<TopoShape> shapes;
         shapes.push_back(shape);
         getPyShapes(pcObj, shapes);
-        return Py::new_reference_to(
-            shape2pyshape(TopoShape().makeElementBoolean(op, shapes, nullptr, tol))
-        );
+        TopoShape res = TopoShape().makeElementBoolean(op, shapes, nullptr, tol);
+        if (!warnBoolean()) {
+            return nullptr;
+        }
+        return Py::new_reference_to(shape2pyshape(res));
     }
     PY_CATCH_OCC
 }
