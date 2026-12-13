@@ -4,6 +4,7 @@ import FreeCAD as App
 import Part
 
 import unittest
+import warnings
 
 
 class TopoShapeAssertions:
@@ -235,6 +236,26 @@ class TopoShapeTest(unittest.TestCase, TopoShapeAssertions):
             )
         # Assert Shape
         self.assertBounds(common1, App.BoundBox(0, 0, 0, 1, 1, 2))
+
+    def testPartCommonOccWarnings(self):
+        # A box whose vertex tolerances (6) cover its 10 mm edges: OCC reports
+        # BOPAlgo_AlertTooSmallEdge and still counts the common as done. FreeCAD passes OCC's
+        # warnings on as a RuntimeWarning, because such a result can be wrong or empty.
+        bad = Part.makeBox(10, 10, 10)
+        bad.fixTolerance(6.0, Part.Vertex)
+        tool = Part.makeBox(10, 10, 10, App.Vector(3, 3, 3))
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            Part.makeBox(10, 10, 10).common(tool)
+            self.assertEqual(caught, [])
+            bad.common(tool)
+        self.assertEqual(len(caught), 1)
+        self.assertTrue(issubclass(caught[0].category, RuntimeWarning))
+        self.assertIn("BOPAlgo_AlertTooSmallEdge", str(caught[0].message))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            with self.assertRaises(RuntimeWarning):
+                bad.common(tool)
 
     def testPartCut(self):
         # Arrange

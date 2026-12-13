@@ -36,6 +36,7 @@
 #include <Geom_BezierSurface.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <gp_Pln.hxx>
+#include <ShapeFix_ShapeTolerance.hxx>
 #include <ShapeFix_Wireframe.hxx>
 #include <ShapeBuild_ReShape.hxx>
 #include <TopExp_Explorer.hxx>
@@ -1466,6 +1467,57 @@ TEST_F(TopoShapeExpansionTest, makeElementBooleanCommonWithCompoundTool)
     // Assert
     EXPECT_FALSE(result.isEmpty());
     EXPECT_FLOAT_EQ(getVolume(result.getShape()), getVolume(overlap.getShape()));
+}
+
+TEST_F(TopoShapeExpansionTest, makeElementBooleanReportsOccWarnings)
+{
+    // Arrange: a box whose vertex tolerances (6) cover its 10 long edges. OCC flags its edges
+    // BOPAlgo_AlertTooSmallEdge and still counts a common with it as done.
+    TopoDS_Shape badBox = BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape();
+    ShapeFix_ShapeTolerance().SetTolerance(badBox, 6.0, TopAbs_VERTEX);
+    TopoShape bad {badBox, 1L};
+    TopoShape good {BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape(), 2L};
+    TopoShape tool {BRepPrimAPI_MakeBox(gp_Pnt(3.0, 3.0, 3.0), 10.0, 10.0, 10.0).Shape(), 3L};
+
+    // Act
+    TopoShape clean {4L};
+    clean.makeElementBoolean(Part::OpCodes::Common, {good, tool});
+    auto cleanWarnings = TopoShape::getLastBooleanWarnings();
+    TopoShape warned {5L};
+    warned.makeElementBoolean(Part::OpCodes::Common, {bad, tool});
+    auto warnings = TopoShape::getLastBooleanWarnings();
+    TopoShape again {6L};
+    again.makeElementBoolean(Part::OpCodes::Common, {good, tool});
+
+    // Assert
+    EXPECT_FLOAT_EQ(getVolume(clean.getShape()), 343.0);
+    EXPECT_TRUE(cleanWarnings.empty());
+    ASSERT_FALSE(warnings.empty());
+    EXPECT_EQ(warnings[0].rfind("BOPAlgo_AlertTooSmallEdge x", 0), 0U);
+    EXPECT_TRUE(TopoShape::getLastBooleanWarnings().empty());  // the next boolean clears them
+}
+
+TEST_F(TopoShapeExpansionTest, makeElementBooleanKeepsOccWarningsOfEveryCompoundCut)
+{
+    // Arrange: a compound argument is cut one child at a time, and each child's Build() clears
+    // OCC's report. The child with the warnings (see makeElementBooleanReportsOccWarnings) comes
+    // first, so its warnings must survive the clean child's cut after it.
+    TopoDS_Shape badBox = BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape();
+    ShapeFix_ShapeTolerance().SetTolerance(badBox, 6.0, TopAbs_VERTEX);
+    TopoShape bad {badBox, 1L};
+    TopoShape far {BRepPrimAPI_MakeBox(gp_Pnt(100.0, 0.0, 0.0), 10.0, 10.0, 10.0).Shape(), 2L};
+    TopoShape argument {3L};
+    argument.makeElementCompound({bad, far});
+    TopoShape tool {BRepPrimAPI_MakeBox(gp_Pnt(3.0, 3.0, 3.0), 10.0, 10.0, 10.0).Shape(), 4L};
+
+    // Act
+    TopoShape result {5L};
+    result.makeElementBoolean(Part::OpCodes::Cut, {argument, tool});
+
+    // Assert
+    const auto& warnings = TopoShape::getLastBooleanWarnings();
+    ASSERT_FALSE(warnings.empty());
+    EXPECT_EQ(warnings[0].rfind("BOPAlgo_AlertTooSmallEdge x", 0), 0U);
 }
 
 TEST_F(TopoShapeExpansionTest, makeElementBooleanCut)
