@@ -4278,6 +4278,7 @@ std::map<const App::Document*, std::string>& savingTo()
 
 /// The path of `fullPath` relative to the folder `doc` is being saved in, or an
 /// empty string when `doc` has no file name yet or `fullPath` is a URI.
+/// `fullPath` itself, untouched, when it is on another network host than `doc`.
 std::string relativeToOwner(const char* fullPath, const App::Document* doc)
 {
     const auto& saving = savingTo();
@@ -4291,6 +4292,18 @@ std::string relativeToOwner(const char* fullPath, const App::Document* doc)
     const QString target = QString::fromUtf8(fullPath);
     if (target.startsWith(QLatin1String("https://")) || !QFileInfo(target).isAbsolute()) {
         return {};
+    }
+    // A file on another network host is never looked at, as in
+    // DocInfo::isOnPermittedHost(): even resolving its canonical path may send the
+    // user's credentials to that host. Keep it absolute; a path relative to a
+    // folder on another host would be wrong anyway. Not an empty string: the
+    // caller would then fall back to filePath, which may be such a relative path.
+    const Base::FileInfo targetInfo(fullPath);
+    if (targetInfo.isNetworkPath()) {
+        const std::string host = targetInfo.networkHost();
+        if (host.empty() || host != Base::FileInfo(docPath).networkHost()) {
+            return fullPath;
+        }
     }
     // Resolve the folder, not the file: on a first save the file does not
     // exist yet, and QFileInfo::canonicalPath() then answers "." (the working
