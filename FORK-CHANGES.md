@@ -44,7 +44,7 @@ its change (`git log <commit>`).
 | freecad-main-20261104-utf8 | 2026-11-04 | `3758746687` and this file |
 | freecad-main-20261107-upstream | 2026-11-07 | `30b83f6e76`, `ba0f5e1899`, upstream main up to `5ce3b8804d` (merge `16a27e9901`), `dde80a9ed9`, `1795c14dfc`, and this file |
 | freecad-main-20261118-upstream | 2026-11-18 | `553f3233bf`, upstream main up to `51089c6d8e` (merge `b969cb9567`; the bundled Coin moves to `e2a264be63`, which no longer uses Fontconfig on Windows unless asked), and this file (latest coworker build) |
-| Not built yet | | `5baafa387b`, `354a187270` and this file |
+| Not built yet | | `5baafa387b`, `354a187270`, `802459f44d`, `565cc02caa`, `e3ed208148`, `0857a0fc35` and this file |
 
 ## Section Analysis
 
@@ -230,6 +230,15 @@ First built: utf8.
 
 First built: 20261107-upstream.
 
+- `0857a0fc35` App: when a document is saved (also by autosave), a link to a file on another network
+  host than the document's is written as the absolute path it is, without looking the file up.
+  `dde80a9ed9` asked for the target's canonical path to write it relative, which reached that host
+  even after `e3ed208148` had refused to open the file there, so a save could send the user's
+  credentials to it or hang until a timeout. Windows only in effect: on other systems Qt turns
+  `//host/share` into `/host/share`, so no path is a network path there.
+
+First built: not yet.
+
 - `5baafa387b` Base: a rotation set from a quaternion (STEP import, matrices, products) takes its
   angle from atan2 instead of acos. A document saves the angle and axis and restores the rotation
   from them; with acos a small turn (about 1e-7 rad, as Fusion exports leave) came back changed
@@ -251,6 +260,23 @@ First built: not yet.
 
 ## Upstream fixes picked ahead of a merge
 
+- `565cc02caa` (cherry-pick of `6b264536c5` from releases/FreeCAD-26-3, the backport of upstream
+  main `f8df2d86f6`, GHSA-j4r9-g24p-g93q and three more) Base: XML external entities and entity
+  expansion are refused also when reading the FCStd summary for the Start page and recent files
+  (App::ProjectFile), package.xml of add-ons (App::Metadata), 3MF files (Mesh) and
+  Base::ParseXMLFile. Taken from the 26.3 branch because main's version builds on `99d53aa804`,
+  which this branch does not have; both call the same `XMLTools::disableEntities()`. On the next
+  merge of main, src/Base/XMLParser.cpp conflicts: take main's side. A tool that lists upstream
+  commits missing here by patch-id keeps listing `f8df2d86f6`; that is expected.
+- `e3ed208148` (cherry-pick of `8b13bc4761` from releases/FreeCAD-26-3, the backport of upstream
+  main `5c554a4d98`) App: when a document opens, a linked document on another network host than
+  the owner's (a `\\host\share` path) is not opened with it;
+  a warning says to open it by hand, which restores the links. Merely checking that such a file
+  exists may send the user's credentials (NTLM) to that host. tests/src/Base/FileInfo.cpp kept both
+  sides (upstream's includes and ours from `30b83f6e76`).
+
+First built: not yet.
+
 - `553f3233bf` (cherry-pick of upstream `362dd8741c`) Assembly bill of materials: a link with a
   negative Scale is listed on its own "(mirrored)" row again. Without it every child was read as a
   link element, so mirrored links were counted with the unmirrored part, and plain parts were read
@@ -258,6 +284,17 @@ First built: not yet.
   change.
 
 First built: 20261118-upstream.
+
+## Booleans
+
+- `802459f44d` (cherry-pick of `2fd9bdc878`, on the fork's bp/26.3 as well) Part: warnings that
+  OCC reports for a boolean (common, cut, fuse) are printed to the report view and passed to
+  Python as a RuntimeWarning (`TopoShape::getLastBooleanWarnings()` in C++). A boolean with such
+  warnings can come back wrong, for example as an empty common of two solids that overlap, without
+  an error. Booleans that worked before may now show yellow warnings; the result is unchanged.
+  Not every wrong result warns.
+
+First built: not yet.
 
 ## Fork pages on GitHub (no change to FreeCAD)
 
