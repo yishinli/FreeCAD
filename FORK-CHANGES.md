@@ -43,8 +43,9 @@ its change (`git log <commit>`).
 | freecad-main-20261104-reload | 2026-11-04 | `d351d40155` … `7788ede697` (inclusive), `7e28530ed7`, `8108d30fb8`, `224b77e515`, and this file |
 | freecad-main-20261104-utf8 | 2026-11-04 | `3758746687` and this file |
 | freecad-main-20261107-upstream | 2026-11-07 | `30b83f6e76`, `ba0f5e1899`, upstream main up to `5ce3b8804d` (merge `16a27e9901`), `dde80a9ed9`, `1795c14dfc`, and this file |
-| freecad-main-20261118-upstream | 2026-11-18 | `553f3233bf`, upstream main up to `51089c6d8e` (merge `b969cb9567`; the bundled Coin moves to `e2a264be63`, which no longer uses Fontconfig on Windows unless asked), and this file (latest coworker build) |
-| Not built yet | | `5baafa387b`, `354a187270`, `802459f44d`, `565cc02caa`, `e3ed208148`, `0857a0fc35` and this file |
+| freecad-main-20261118-upstream | 2026-11-18 | `553f3233bf`, upstream main up to `51089c6d8e` (merge `b969cb9567`; the bundled Coin moves to `e2a264be63`, which no longer uses Fontconfig on Windows unless asked), and this file |
+| freecad-main-20261224-security | 2026-12-24 | `5baafa387b`, `354a187270`, `e341de61c8`, `802459f44d`, `565cc02caa`, `e3ed208148`, `0857a0fc35`, and this file (latest coworker build) |
+| Not built yet | | nothing |
 
 ## Section Analysis
 
@@ -230,6 +231,14 @@ First built: utf8.
 
 First built: 20261107-upstream.
 
+- `e341de61c8` App: after Save As of a linked document, a document linking to it is saved pointing
+  at the new file. The link's record of the linked file kept the path the file was first loaded
+  from, and `dde80a9ed9` writes links from that record, so the owner was saved pointing at the old
+  file: reopened, it loaded the old file if it was still there, or lost the link. Missing from this
+  file until 2026-12-24.
+
+First built: 20261224-security.
+
 - `0857a0fc35` App: when a document is saved (also by autosave), a link to a file on another network
   host than the document's is written as the absolute path it is, without looking the file up.
   `dde80a9ed9` asked for the target's canonical path to write it relative, which reached that host
@@ -237,7 +246,7 @@ First built: 20261107-upstream.
   credentials to it or hang until a timeout. Windows only in effect: on other systems Qt turns
   `//host/share` into `/host/share`, so no path is a network path there.
 
-First built: not yet.
+First built: 20261224-security.
 
 - `5baafa387b` Base: a rotation set from a quaternion (STEP import, matrices, products) takes its
   angle from atan2 instead of acos. A document saves the angle and axis and restores the rotation
@@ -245,7 +254,7 @@ First built: not yet.
   after the first save, and a turn so small that w is exactly 1 came back as none. Restore is
   unchanged. Saving a document again rewrites the last digits of such angles and axes.
 
-First built: not yet.
+First built: 20261224-security.
 
 ## Scripts run by FreeCADCmd
 
@@ -256,7 +265,7 @@ First built: not yet.
   settings files were done, so what such scripts produced was not affected, only the exit code.
   The "Not detached all observers yet" lines printed at exit remain; they are only messages.
 
-First built: not yet.
+First built: 20261224-security.
 
 ## Upstream fixes picked ahead of a merge
 
@@ -275,7 +284,7 @@ First built: not yet.
   exists may send the user's credentials (NTLM) to that host. tests/src/Base/FileInfo.cpp kept both
   sides (upstream's includes and ours from `30b83f6e76`).
 
-First built: not yet.
+First built: 20261224-security.
 
 - `553f3233bf` (cherry-pick of upstream `362dd8741c`) Assembly bill of materials: a link with a
   negative Scale is listed on its own "(mirrored)" row again. Without it every child was read as a
@@ -294,7 +303,7 @@ First built: 20261118-upstream.
   an error. Booleans that worked before may now show yellow warnings; the result is unchanged.
   Not every wrong result warns.
 
-First built: not yet.
+First built: 20261224-security.
 
 ## Fork pages on GitHub (no change to FreeCAD)
 
